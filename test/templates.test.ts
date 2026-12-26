@@ -24,9 +24,9 @@ const draw = (
 ): string => t.html(fields as never, new Set(loaded), brand);
 
 describe('registry', () => {
-  it('holds the seven planned templates and nothing else', () => {
+  it('holds the eight planned templates and nothing else', () => {
     expect(templateNames().sort()).toEqual(
-      ['character', 'label', 'patch', 'person', 'site', 'topic', 'work'].sort(),
+      ['character', 'label', 'patch', 'person', 'recap', 'site', 'topic', 'work'].sort(),
     );
     expect(getTemplate('nope')).toBeUndefined();
   });
@@ -69,6 +69,19 @@ describe('work', () => {
     const t = getTemplate('work')!;
     const html = draw(t, t.sample, t.images(t.sample as never), SENTINEL);
     expect(html).toContain('148 人');
+  });
+});
+
+describe('recap', () => {
+  it('still says whose year it was when no art arrives', () => {
+    const t = getTemplate('recap')!;
+    const html = draw(t, t.sample, []);
+    for (const text of ['2026 年终总结', '论坛话痨', '1,153 天']) expect(html).toContain(text);
+  });
+
+  it('does not outline the title with a text stroke, which takumi paints over the glyphs', () => {
+    const t = getTemplate('recap')!;
+    expect(draw(t, t.sample, [])).not.toContain('text-stroke');
   });
 });
 

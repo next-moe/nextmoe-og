@@ -2,7 +2,7 @@
 
 NextMoe 生态统一的 **Open Graph 分享图渲染服务**。给定模板名与一组字段，返回一张 1200×630 的社交分享图；缓存优先，无浏览器。
 
-> **状态:M0 / M1 / M2 完成,M4 就绪待部署。** 服务能起、能签名、能出图、能缓存,七个模板全在,带一个 `/preview` 开发页;镜像、compose、CI 与 SSRF 防护已就位,域名定为 `og.nextmoe.dev`。剩下接入四站(M3)。决策记录见 [PLAN.md](./PLAN.md)。
+> **状态:M0 / M1 / M2 完成,M4 就绪待部署。** 服务能起、能签名、能出图、能缓存,八个模板全在,带一个 `/preview` 开发页;镜像、compose、CI 与 SSRF 防护已就位,域名定为 `og.nextmoe.dev`。剩下接入四站(M3)。决策记录见 [PLAN.md](./PLAN.md)。
 
 ## 一句话
 
@@ -71,7 +71,7 @@ curl -X POST -H 'authorization: Bearer devsecret' -H 'content-type: application/
 
 ## URL 契约(下游按这个写 buildOgUrl)
 
-> 接入方看这一份就够:[docs/INTEGRATION.md](./docs/INTEGRATION.md)——七个模板的完整字段表、密钥放哪、预热、错误码、以及怎么提反馈。下面是同一份契约的摘要。
+> 接入方看这一份就够:[docs/INTEGRATION.md](./docs/INTEGRATION.md)——八个模板的完整字段表、密钥放哪、预热、错误码、以及怎么提反馈。下面是同一份契约的摘要。
 
 ```
 GET /v1/og/<template>?d=<base64url(JSON.stringify(fields))>&sig=<HMAC-SHA256>
@@ -140,7 +140,7 @@ Dokploy Environment 面板里要设的只有 `OG_SITE_KEYS`(留空则每个签�
 pnpm test
 ```
 
-`vitest`,71 条,不起渲染器也不联网:签名(伪造 / 篡改 / **跨模板重放**)、payload 编解码与缓存 key 稳定性、SSRF 判定(含 `::ffff:` 映射伪装与"多条 A 记录里有一条私有")、以及七个模板各自的 sample 能过 schema、尺寸、角标恰好一次、无渐变、**预取没成功就绝不吐 `<img>`**。
+`vitest`,88 条,不起渲染器也不联网:签名(伪造 / 篡改 / **跨模板重放**)、payload 编解码与缓存 key 稳定性、SSRF 判定(含 `::ffff:` 映射伪装与"多条 A 记录里有一条私有")、以及八个模板各自的 sample 能过 schema、尺寸、角标恰好一次、无渐变、**预取没成功就绝不吐 `<img>`**。
 
 ## 相关
 

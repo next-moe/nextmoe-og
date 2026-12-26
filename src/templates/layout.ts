@@ -35,6 +35,11 @@ export const palette = {
   secondary: '#e315b2',
   warning: '#b67700',
   success: '#299e62',
+  paper: '#ffffff',
+  ink: '#23304d',
+  inkSoft: '#5f6b86',
+  ribbon: '#1560bd',
+  seal: '#e8590c',
 } as const;
 
 export const fontStack = {
