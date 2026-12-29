@@ -20,7 +20,7 @@ services:
     # CI rewrites this tag to the immutable :<git-sha> on every build (the `bump` job in
     # .github/workflows/build.yml). Dokploy runs `up -d` without a forced pull, so a moving
     # :latest that already exists locally is never re-pulled. Don't hand-edit the tag.
-    image: ghcr.io/next-moe/nextmoe-og:7951438a3a2157f8b9a15283c918573e7d37c332
+    image: ghcr.io/next-moe/nextmoe-og:fd4c7129dd73b6dad7912197308da3b908e2a5fa
     environment:
       NODE_ENV: production
       LOG_LEVEL: info
