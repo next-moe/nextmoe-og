@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import { cacheKey } from '../cache/key';
 import { singleFlight } from '../cache/single-flight';
@@ -99,7 +100,12 @@ ogRoutes.get('/:template', async (c) => {
  * Prewarm and local preview. Send `{ "d": "<base64url>" }` to land on the exact cache key
  * the signed GET will ask for; a bare fields object re-encodes and may key differently.
  */
-ogRoutes.post('/:template', bearerAuth, async (c) => {
+const postLimit = bodyLimit({
+  maxSize: 16 * 1024,
+  onError: (c) => c.json({ error: 'payload_too_large' }, 413),
+});
+
+ogRoutes.post('/:template', bearerAuth, postLimit, async (c) => {
   const site = c.get('site')!;
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   if (body === null || typeof body !== 'object') return c.json({ error: 'invalid_params' }, 400);

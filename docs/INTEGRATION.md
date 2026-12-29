@@ -253,6 +253,7 @@ POST 用 Bearer(就是同一把 key),不需要签名。
 | 403  | `{"error":"unknown_key"}`                  | `k` 不存在、刚生成还没生效(等几秒)、已删除,或应用已停用              |
 | 403  | `{"error":"bad_signature"}`                | 签错了。九成是签了 `d` 而没带 `${template}\n`,或者没用整枚密钥当 key |
 | 404  | `{"error":"unknown_template"}`             | 模板名拼错                                                           |
+| 413  | `{"error":"payload_too_large"}`            | POST 的请求体超过 16 KB                                              |
 | 429  | `{"error":"busy"}` + `Retry-After: 2`      | 队列满。爬虫会重试,不用你处理                                        |
 | 429  | `{"error":"rate_limited"}` + `Retry-After` | 应用的渲染额度用完了(默认每分钟 60、每天 10,000 张),命中缓存的不计   |
 | 500  | `{"error":"render_failed"}`                | 渲染炸了。**请反馈**,带上那条 URL                                    |

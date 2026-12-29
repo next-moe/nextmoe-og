@@ -137,4 +137,14 @@ describe('POST /v1/og/:template', () => {
     expect((await post(`${key}x`)).status).toBe(401);
     expect((await post('letmoe-secret')).status).toBe(200);
   });
+
+  it('refuses a body far larger than any card needs', async () => {
+    const res = await ogRoutes.request('/topic', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${register('big', '甲站')}` },
+      body: JSON.stringify({ title: 'x'.repeat(20_000) }),
+    });
+    expect(res.status).toBe(413);
+    expect(draw).not.toHaveBeenCalled();
+  });
 });

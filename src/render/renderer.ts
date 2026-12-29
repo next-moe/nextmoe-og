@@ -4,7 +4,7 @@ import { Renderer } from 'takumi-js/node';
 import { config } from '../config';
 import { log } from '../log';
 import { registerFonts } from './fonts';
-import { loadImages } from './images';
+import { type LoadedImage, loadImages } from './images';
 import type { Template } from '../templates/types';
 
 export class QueueFullError extends Error {
@@ -71,20 +71,16 @@ class RenderService {
     return result as RenderResult;
   };
 
-  private run = async <F>(
+  private paint = async <F>(
     template: Template<F>,
     fields: F,
     brand: string,
-  ): Promise<RenderResult> => {
-    const started = performance.now();
-    const renderer = await this.getRenderer();
-    const wanted = [...new Set(template.images(fields))];
-    const images = await loadImages(wanted);
+    images: LoadedImage[],
+  ): Promise<Uint8Array> => {
     const loaded = new Set(images.map((i) => i.src));
-    const html = template.html(fields, loaded, brand);
     const format = config.RENDER_FORMAT;
-    const body = await render(html, {
-      renderer,
+    return render(template.html(fields, loaded, brand), {
+      renderer: await this.getRenderer(),
       width: template.size.width,
       height: template.size.height,
       format,
@@ -94,6 +90,28 @@ class RenderService {
       emoji: 'from-font',
       signal: AbortSignal.timeout(config.RENDER_TIMEOUT_MS),
     });
+  };
+
+  private run = async <F>(
+    template: Template<F>,
+    fields: F,
+    brand: string,
+  ): Promise<RenderResult> => {
+    const started = performance.now();
+    const format = config.RENDER_FORMAT;
+    const wanted = [...new Set(template.images(fields))];
+    let images = await loadImages(wanted);
+    let body: Uint8Array;
+    try {
+      body = await this.paint(template, fields, brand, images);
+    } catch (e) {
+      // takumi throws on bytes it cannot decode, and a cover URL that answers 200 with an HTML
+      // error page is exactly that: the whole card was a 500.
+      if (images.length === 0) throw e;
+      log.warn({ err: (e as Error).message, wanted }, 'render failed with images, drawing without');
+      images = [];
+      body = await this.paint(template, fields, brand, images);
+    }
     log.debug(
       {
         template: template.name,
