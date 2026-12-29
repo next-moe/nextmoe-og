@@ -191,7 +191,6 @@ const url = buildOgUrl('work', {
 - **超长自己先截断。** 超过上限是 400,不是自动截。渲染层有 `line-clamp`,你给到上限内的完整文本就行。
 - **不要传模板没声明的字段。** 会被丢掉,但它进了 `d`,白白换出一条新 URL、多一次渲染。
 - **`undefined` / 空串直接删掉键**,别塞进 JSON。
-- **先去掉 emoji。** 字体里没有,会画成方块。
 
 ```ts
 const clean = <T extends object>(o: T) =>

@@ -94,7 +94,7 @@ takumi **从不读系统字体**,`@takumi-rs/core` 只内置 Geist(Latin,400–8
 - **可变字重可用**。三个文件各只 `registerFont` 一次(声明 `weight: 400`),CSS 里写 `font-weight: 700` 引擎会走 `wght` 轴,真出粗体——不需要为每个字重单独带一个静态字重文件。这直接砍掉一半体积。
 - **不子集化**。28 MiB 全量的冷启动是 34 ms、RSS 189 MiB;子集化省下的那点内存不值得引入"某个冷门异体字没在子集里 → 线上豆腐块"的长尾故障。子集化留给内存吃紧时再谈。
 - **日中字形靠 font-family 顺序分流,不靠码位**。字体栈是有序 fallback:日文原名用 `'NextMoe Sans','NextMoe JP','NextMoe SC'`,中文标题用 `'NextMoe Sans','NextMoe SC','NextMoe JP'`。同码位不同字形的取舍因此是**模板按字段决定**的,不是全局一刀切。
-- **emoji 用 `emoji: 'from-font'`**。takumi 默认 `emoji: 'twemoji'`,会把 emoji 抠出来去 CDN 拉 PNG——等于给每次渲染加一个外网依赖。`♥ ★ ☆ ♪ ※ → Ⅰ–Ⅴ` 这些符号 Noto 自带,不需要 Noto Color Emoji。真要彩色 emoji 再单独议。
+- **emoji 用 `emoji: 'from-font'`**。takumi 默认 `emoji: 'twemoji'`,会把 emoji 抠出来去 CDN 拉 PNG——等于给每次渲染加一个外网依赖。`♥ ★ ☆ ♪ ※ → Ⅰ–Ⅴ` 这些符号 Noto 自带,不需要 Noto Color Emoji。~~真要彩色 emoji 再单独议。~~ 2026-12-29 加了 Noto Color Emoji 的位图(CBDT)版,排在字体栈最后;COLRv1 版 takumi 画不出来,实测是空白。
 - 字体不入库(28 MiB),`.gitignore` 挡掉 `assets/fonts/*.ttf`,`pnpm fonts` 从 `google/fonts` 仓拉。
 
 **样张 `samples/m0-dirty-data.png` 零豆腐块**:「白昼夢の青写真」「サクラノ詩 −櫻ノ森ノ上ヲ舞フ−」「終ノ空」、简繁同句对照、`Ⅰ Ⅱ Ⅲ Ⅳ Ⅴ ♥ ★ ☆ ♪ ※ →`、`(全角)「引用」【标签】〜〜` 全部正常。

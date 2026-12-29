@@ -15,6 +15,13 @@ interface FontAsset {
   url: string;
 }
 
+/**
+ * The bitmap (CBDT) build on purpose: takumi draws nothing at all for the COLRv1 file that
+ * google/fonts ships under the same name.
+ */
+const EMOJI_URL =
+  'https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.051/fonts/NotoColorEmoji.ttf';
+
 const assets: FontAsset[] = [
   {
     file: 'NotoSans[wdth,wght].ttf',
@@ -28,6 +35,7 @@ const assets: FontAsset[] = [
     file: 'NotoSansJP[wght].ttf',
     url: `${GOOGLE_FONTS_RAW}/notosansjp/NotoSansJP%5Bwght%5D.ttf`,
   },
+  { file: 'NotoColorEmoji.ttf', url: EMOJI_URL },
 ];
 
 const exists = async (path: string): Promise<boolean> => {

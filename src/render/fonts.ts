@@ -17,6 +17,7 @@ export const faces: FontFace[] = [
   { file: 'NotoSans[wdth,wght].ttf', family: 'NextMoe Sans' },
   { file: 'NotoSansJP[wght].ttf', family: 'NextMoe JP' },
   { file: 'NotoSansSC[wght].ttf', family: 'NextMoe SC' },
+  { file: 'NotoColorEmoji.ttf', family: 'NextMoe Emoji' },
 ];
 
 export const fontDir = (): string =>

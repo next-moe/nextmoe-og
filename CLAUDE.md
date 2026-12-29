@@ -32,17 +32,17 @@ Practically:
 
 ## takumi traps (each of these already cost a debugging session)
 
-- **Fonts are always self-supplied.** takumi reads no system fonts; without registration only built-in Latin Geist exists and CJK renders as tofu. `pnpm fonts` fetches 28 MiB of Noto (never committed); missing files fail renderer startup on purpose. Variable-font `wght` is honored — one file per family yields real bold, so never download static weights.
+- **Fonts are always self-supplied.** takumi reads no system fonts; without registration only built-in Latin Geist exists and CJK renders as tofu. `pnpm fonts` fetches 38 MiB of Noto (never committed); missing files fail renderer startup on purpose. Variable-font `wght` is honored — one file per family yields real bold, so never download static weights.
 - **`display: -webkit-box` throws `InvalidArg`.** Multi-line truncation is bare `line-clamp: N` — use the `clamp()` helper from `layout.ts`, never hand-write the -webkit- stack.
 - **Never let takumi fetch a remote image itself.** Its internal fetch has hardcoded `throwOnError: true` and no timeout: one dead cover URL kills the whole render and can hang for seconds. All remote images go through `src/render/images.ts` (own timeout + size cap), get passed as bytes via `images: []`, and fall back to the lettermark block on failure. A template's `html()` must only emit `<img src>` for URLs present in the `loaded` set it receives.
-- **Keep `emoji: 'from-font'`.** The default `twemoji` mode downloads emoji PNGs from a CDN on every render.
+- **Keep `emoji: 'from-font'`.** The default `twemoji` mode downloads emoji images from a CDN on every render. Emoji come from `NotoColorEmoji.ttf`, last in every font stack so digits, `©` and `♥` keep their text shape. It must be the bitmap (CBDT) build: the COLRv1 one from `google/fonts` draws blank gaps.
 - JP vs SC glyph shape is chosen per field via `fontStack.jp` / `fontStack.sc` — Japanese titles use the JP-first stack, Chinese text the SC-first stack. Do not set one global CJK font order.
 
 ## Layout of the code
 
 - `src/server.ts` boot; `src/routes/` HTTP faces; `src/security/` HMAC for signed GET, per-site render limits, SSRF checks; `src/registry/` the key list pulled from infra; `src/cache/` disk + optional Redis + single-flight; `src/render/` engine, fonts, image pre-fetch; `src/templates/` the cards.
 - A new template = one file in `src/templates/` exporting a `Template<F>` (see `types.ts`), registered in `src/templates/index.ts`. Reuse `layout.ts` skeletons and helpers before inventing new ones.
-- Signed URLs are immutable by construction (cache key = hash of template + payload); there is no invalidation protocol. Never add one — changed data means a changed URL.
+- Signed URLs are immutable by construction (cache key = hash of template + payload); there is no invalidation protocol. When a change here makes the same payload look different, bump `LOOK` in `src/cache/key.ts`. Never add one — changed data means a changed URL.
 - The HMAC covers `` `${template}\n${d}` ``, not `d` alone — signing only the payload let any card URL be replayed against every other template. Changing the signed message invalidates every URL already embedded in downstream HTML, so treat the format as frozen. The `k` parameter names the registry key and is deliberately outside the signature: a different `k` means a different secret, so it cannot be swapped.
 - Requests read the key registry from memory only. When infra is down the last list stays in force, also across restarts (`registry.json` next to the cache). Never make a request wait for infra when its key is already known, and never fail boot because infra is unreachable.
 

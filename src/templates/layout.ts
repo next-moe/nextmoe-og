@@ -43,9 +43,9 @@ export const palette = {
 } as const;
 
 export const fontStack = {
-  jp: "'NextMoe Sans','NextMoe JP','NextMoe SC'",
-  sc: "'NextMoe Sans','NextMoe SC','NextMoe JP'",
-  latin: "'NextMoe Sans','NextMoe SC','NextMoe JP'",
+  jp: "'NextMoe Sans','NextMoe JP','NextMoe SC','NextMoe Emoji'",
+  sc: "'NextMoe Sans','NextMoe SC','NextMoe JP','NextMoe Emoji'",
+  latin: "'NextMoe Sans','NextMoe SC','NextMoe JP','NextMoe Emoji'",
 } as const;
 
 export const escapeHtml = (raw: string): string =>

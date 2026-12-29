@@ -86,7 +86,7 @@ class RenderService {
       format,
       ...(format === 'webp' ? { quality: config.RENDER_QUALITY } : {}),
       images,
-      // Default 'twemoji' pulls emoji PNGs from a CDN on every render; the Noto files cover our symbols.
+      // Default 'twemoji' pulls emoji images from a CDN on every render; NotoColorEmoji has them all.
       emoji: 'from-font',
       signal: AbortSignal.timeout(config.RENDER_TIMEOUT_MS),
     });
