@@ -96,8 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Dokploy matches the request against its branch as if it were a GitHub push event. A
-      # bodyless POST answers 301 "Branch Not Match", which `curl -f` counts as success: the
-      # job was green while production kept the old image.
+      # bodyless POST answers 301 "Branch Not Match", which `curl -f` counts as success.
       - name: Trigger Dokploy redeploy
         env:
           WEBHOOK: ${{ secrets.DOKPLOY_WEBHOOK_OG }}
@@ -107,7 +106,7 @@ jobs:
         run: |
           set -uo pipefail
           if [ -z "$WEBHOOK" ]; then
-            echo "DOKPLOY_WEBHOOK_OG not set — image pushed to GHCR, skipping redeploy trigger."
+            echo "::warning::DOKPLOY_WEBHOOK_OG is not set: the image is in GHCR, but production keeps the old one until someone redeploys it in Dokploy."
             exit 0
           fi
           body=$(jq -nc \
