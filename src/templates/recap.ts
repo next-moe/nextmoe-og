@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OG_SIZE, avatar, clampOne, escapeHtml, palette, wordmark } from './layout';
+import { OG_SIZE, avatar, clampOne, escapeHtml, palette, wordmark, initialOf } from './layout';
 import type { Template } from './types';
 
 const RecapSchema = z.object({
@@ -58,7 +58,7 @@ export const recap: Template<RecapFields> = {
             : `<div style="display:flex;font-size:64px;font-weight:800;color:${palette.paper}">${escapeHtml(f.heading)}</div>`
         }
         <div style="display:flex;flex-direction:row;align-items:center;margin-top:14px;max-width:560px;background-color:${palette.paper};border-radius:9999px;padding:8px 26px 8px 8px">
-          ${avatar(got(f.avatar), f.name.slice(0, 1), 60)}
+          ${avatar(got(f.avatar), initialOf(f.name), 60)}
           <div style="display:flex;margin-left:16px;font-size:34px;font-weight:800;color:${palette.ink};${clampOne}">${escapeHtml(f.name)}</div>
           ${f.caption ? `<div style="display:flex;flex-shrink:0;margin-left:14px;font-size:24px;font-weight:600;color:${palette.inkSoft};white-space:nowrap">${escapeHtml(f.caption)}</div>` : ''}
         </div>

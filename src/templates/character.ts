@@ -12,6 +12,7 @@ import {
   SMALL_WEIGHT,
   splitCard,
   visualColumn,
+  initialOf,
 } from './layout';
 import type { Template } from './types';
 
@@ -51,7 +52,7 @@ export const character: Template<CharacterFields> = {
       }
     `;
     return splitCard(
-      visualColumn(portrait, f.name.slice(0, 1), 468, 'contain'),
+      visualColumn(portrait, initialOf(f.name), 468, 'contain'),
       body,
       metaBar([f.voice ?? ''], brand),
     );

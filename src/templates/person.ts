@@ -12,6 +12,7 @@ import {
   SMALL_WEIGHT,
   splitCard,
   visualColumn,
+  initialOf,
 } from './layout';
 import type { Template } from './types';
 
@@ -51,7 +52,7 @@ export const person: Template<PersonFields> = {
       }
       ${works ? field('代表作', `<div style="display:flex;flex-direction:column">${works}</div>`) : ''}
     `;
-    return splitCard(visualColumn(photo, f.name.slice(0, 1)), body, metaBar([], brand));
+    return splitCard(visualColumn(photo, initialOf(f.name)), body, metaBar([], brand));
   },
   sample: {
     name: 'すかぢ',

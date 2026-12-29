@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allTemplates, getTemplate, templateNames } from '../src/templates';
-import { OG_BRAND, brandFor } from '../src/templates/layout';
+import { OG_BRAND, brandFor, initialOf } from '../src/templates/layout';
 
 const templates = allTemplates();
 
@@ -115,5 +115,14 @@ describe('escaping', () => {
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
     expect(html).toContain('&amp;');
+  });
+});
+
+describe('initialOf', () => {
+  it('takes one whole character, however it is encoded', () => {
+    expect(initialOf('サクラノ詩')).toBe('サ');
+    expect(initialOf('🎉 上线')).toBe('🎉');
+    expect(initialOf('👨‍👩‍👧 家族')).toBe('👨‍👩‍👧');
+    expect(initialOf('  ')).toBe('?');
   });
 });

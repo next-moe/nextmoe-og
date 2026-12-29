@@ -12,6 +12,7 @@ import {
   SMALL_WEIGHT,
   splitCard,
   visualColumn,
+  initialOf,
 } from './layout';
 import type { Template } from './types';
 
@@ -46,7 +47,7 @@ export const work: Template<WorkFields> = {
       ${f.rating === undefined ? '' : figure(f.rating.toFixed(1), '评分', f.ratingCount === undefined ? undefined : `${compactCount(f.ratingCount)} 人`)}
     `;
     return splitCard(
-      visualColumn(cover, f.title.slice(0, 1)),
+      visualColumn(cover, initialOf(f.title)),
       body,
       metaBar([f.label ?? '', f.releaseDate ?? ''], brand),
     );

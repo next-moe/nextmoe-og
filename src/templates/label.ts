@@ -12,6 +12,7 @@ import {
   SMALL_WEIGHT,
   splitCard,
   visualColumn,
+  initialOf,
 } from './layout';
 import type { Template } from './types';
 
@@ -44,7 +45,7 @@ export const label: Template<LabelFields> = {
       ${f.workCount === undefined ? '' : figure(String(f.workCount), '部作品')}
     `;
     return splitCard(
-      visualColumn(logo, f.name.slice(0, 1), 468, 'contain'),
+      visualColumn(logo, initialOf(f.name), 468, 'contain'),
       body,
       metaBar([f.founded ?? ''], brand),
     );

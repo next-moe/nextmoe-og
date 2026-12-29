@@ -10,6 +10,7 @@ import {
   SMALL_WEIGHT,
   splitCard,
   visualColumn,
+  initialOf,
 } from './layout';
 import type { Template } from './types';
 
@@ -41,7 +42,7 @@ export const patch: Template<PatchFields> = {
       }
     `;
     return splitCard(
-      visualColumn(cover, f.title.slice(0, 1)),
+      visualColumn(cover, initialOf(f.title)),
       body,
       metaBar([f.language ?? '', f.size ?? ''], brand),
     );

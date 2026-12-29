@@ -179,6 +179,12 @@ export const visualColumn = (
     : `<div style="${frame}">${lettermark(fallbackLetter)}</div>`;
 };
 
+const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
+
+/** What a card shows where a picture is missing. `slice(0, 1)` cut an emoji into half a character. */
+export const initialOf = (name: string): string =>
+  graphemes.segment(name.trim())[Symbol.iterator]().next().value?.segment ?? '?';
+
 /**
  * The no-cover placeholder. A bare 150px glyph in the hairline colour read as a broken
  * skeleton loader; a tile with the letter in muted on a lighter surface reads as a choice.

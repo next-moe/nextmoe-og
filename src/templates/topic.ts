@@ -13,6 +13,7 @@ import {
   palette,
   textCard,
   wordmark,
+  initialOf,
 } from './layout';
 import type { Template } from './types';
 
@@ -47,7 +48,7 @@ export const topic: Template<TopicFields> = {
     // and letting the name box shrink instead clipped its glyphs the way the body column did.
     const byline = `<div style="display:flex;flex-direction:row;align-items:center;gap:26px">
       <div style="display:flex;flex-direction:row;align-items:center">
-        ${avatar(face, (f.author ?? '?').slice(0, 1))}
+        ${avatar(face, initialOf(f.author ?? '?'))}
         ${
           f.author
             ? `<div style="display:flex;max-width:${300 - shown.length * 60}px;font-size:29px;font-weight:600;color:${palette.fg};margin-left:20px;${clampOne}">${escapeHtml(f.author)}</div>`
