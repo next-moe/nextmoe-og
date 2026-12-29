@@ -7,6 +7,9 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3300),
 
   OG_SITE_KEYS: z.string().default(''),
+  OG_REGISTRY_URL: z.string().default(''),
+  OG_REGISTRY_CLIENT_ID: z.string().default(''),
+  OG_REGISTRY_CLIENT_SECRET: z.string().default(''),
 
   FONT_DIR: z.string().default('assets/fonts'),
 
@@ -56,9 +59,18 @@ export const parseSiteKeys = (raw: string): Map<string, string> => {
   return out;
 };
 
+/** Null unless all three are set: half a configuration must not stop the env keys from working. */
+const registryConfig = () => {
+  const url = parsed.OG_REGISTRY_URL.trim();
+  const clientId = parsed.OG_REGISTRY_CLIENT_ID.trim();
+  const clientSecret = parsed.OG_REGISTRY_CLIENT_SECRET.trim();
+  return url && clientId && clientSecret ? { url, clientId, clientSecret } : null;
+};
+
 export const config = {
   ...parsed,
   siteKeys: parseSiteKeys(parsed.OG_SITE_KEYS),
+  registry: registryConfig(),
   cacheTtlMs: parsed.CACHE_TTL_DAYS * 24 * 60 * 60 * 1000,
   cacheMaxBytes: parsed.CACHE_MAX_MB * 1024 * 1024,
   redisEnabled: parsed.REDIS_URL.trim().length > 0,

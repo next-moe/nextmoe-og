@@ -3,20 +3,25 @@ import { Hono } from 'hono';
 import { cache } from './cache/store';
 import { config } from './config';
 import { log } from './log';
+import type { SiteEnv } from './middleware/auth';
+import { registry } from './registry';
 import { renderService } from './render/renderer';
 import { healthRoutes } from './routes/health';
 import { ogRoutes } from './routes/og';
 
-const app = new Hono();
+const app = new Hono<SiteEnv>();
 
 app.use('*', async (c, next) => {
   const started = performance.now();
   await next();
+  // A refusal must not outlive its cause: the key an unknown `k` names may exist a second later.
+  if (c.res.status >= 400) c.header('Cache-Control', 'no-store');
   log.info(
     {
       method: c.req.method,
       path: c.req.path,
       status: c.res.status,
+      site: c.get('site')?.id,
       cache: c.res.headers.get('x-cache'),
       ms: Math.round(performance.now() - started),
     },
@@ -58,9 +63,17 @@ try {
   process.exit(1);
 }
 
+await registry.start();
+
 const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.PORT }, (info) => {
   log.info(
-    { host: config.HOST, port: info.port, sites: config.siteKeys.size, redis: cache.redisEnabled },
+    {
+      host: config.HOST,
+      port: info.port,
+      sites: config.siteKeys.size + registry.size,
+      registry: registry.status().status,
+      redis: cache.redisEnabled,
+    },
     'og service listening',
   );
 });
@@ -79,6 +92,7 @@ const shutdown = async (signal: string): Promise<void> => {
   shuttingDown = true;
   log.info({ signal }, 'shutting down');
   clearInterval(evictionTimer);
+  registry.stop();
   // The close callback fires only once every connection has ended, so it has to be registered
   // before the drain: process.exit() does not flush sockets, and the render that finishes last
   // would otherwise have its response cut off mid-write.

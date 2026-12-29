@@ -2,7 +2,7 @@
 
 NextMoe 生态统一的 **Open Graph 分享图渲染服务**。给定模板名与一组字段，返回一张 1200×630 的社交分享图；缓存优先，无浏览器。
 
-> **状态:M0 / M1 / M2 完成,M4 就绪待部署。** 服务能起、能签名、能出图、能缓存,八个模板全在,带一个 `/preview` 开发页;镜像、compose、CI 与 SSRF 防护已就位,域名定为 `og.nextmoe.dev`。剩下接入四站(M3)。决策记录见 [PLAN.md](./PLAN.md)。
+> **状态:已上线 `og.nextmoe.dev`,向所有站点开放(2026-12-29)。** 站长在[开发者平台](https://developer.nextmoe.dev/docs/share-cards)自己生成密钥,加站、停站、换密钥都不用动这个仓库或它的部署。决策记录见 [PLAN.md](./PLAN.md)。
 
 ## 一句话
 
@@ -26,20 +26,27 @@ NextMoe 生态统一的 **Open Graph 分享图渲染服务**。给定模板名�
 | 运行时 | Node + TypeScript,`takumi-js`(Node 上自动走 native `@takumi-rs/core`)                             |
 | HTTP   | Hono + `@hono/node-server`                                                                        |
 | 缓存   | 磁盘(图片字节)+ Redis(元数据 / LRU)                                                               |
-| 鉴权   | `Authorization: Bearer <key>`,per-site key                                                        |
+| 鉴权   | 每个站点自己的签名密钥,名单每 30 秒从 infra 拉一次                                                |
 
 骨架照抄兄弟仓 `kun-website-screenshot` 的形状(同类服务、已在产),但**不共用镜像**:那个仓的基底是 `mcr.microsoft.com/playwright`(带 Chromium,~1.5G),而 takumi 的全部卖点就是不要浏览器。
 
 ## 谁会用它
 
-**当前范围就是这四个,不多做。**
+任何站点。站长登录 NextMoe 开发者平台,在自己的应用里生成分享图密钥就能用;第三方站点和自家站点走同一条路。
 
-| 栈             | 站点                            |
-| -------------- | ------------------------------- |
-| Nuxt4 SSR      | patch、letmoe、infra 管理控制台 |
-| Vue + Vite SPA | kungal 论坛                     |
+## 密钥从哪来
 
-其余站点是否接入,等这四个跑稳之后再单独议——不预设、不预留。
+```
+开发者平台 / 管理台 ── 生成密钥 ──> infra 主库(加密存放)
+                                      │ GET /api/v1/og/registry,每 30 秒,ETag
+                                      v
+                                  nextmoe-og ── 内存里的名单 + cache/registry.json
+```
+
+- 链接里的 `k` 是密钥编号,服务按它找到对应的密钥、站名和额度。名单里没有的编号会提前触发一次拉取(至多 5 秒一次),所以新密钥几秒内生效;删除或停用最多 30 秒后生效。
+- infra 连不上时沿用上一份名单,重启也不丢。请求路径从不等待 infra。
+- 每个应用有渲染额度(默认每分钟 60、每天 10,000 张,在 infra 配置中心可调),只数真正画的图。计数在进程内存里,本服务只跑一个容器。
+- `OG_SITE_KEYS` 是旧办法,只为让已经发出去的链接继续有效而保留,**不要再往里加站**。
 
 ## 本地跑一次
 
@@ -67,22 +74,22 @@ curl -X POST -H 'authorization: Bearer devsecret' -H 'content-type: application/
   http://127.0.0.1:3300/v1/og/work -o card.webp
 ```
 
-`GET /health` 报渲染器、Redis、队列深度与在飞数。Redis 挂了不算不健康(磁盘层照样服务),`OG_SITE_KEYS` 为空才算。
+`GET /health` 报渲染器、密钥名单、Redis、队列深度与在飞数。`registry.status` 是 `ok` / `stale`(infra 连不上,用着旧名单)/ `empty`(从没拉到过)/ `disabled`(没配)。Redis 挂了不算不健康(磁盘层照样服务),一把可用的密钥都没有才算。
 
 ## URL 契约(下游按这个写 buildOgUrl)
 
 > 接入方看这一份就够:[docs/INTEGRATION.md](./docs/INTEGRATION.md)——八个模板的完整字段表、密钥放哪、预热、错误码、以及怎么提反馈。下面是同一份契约的摘要。
 
 ```
-GET /v1/og/<template>?d=<base64url(JSON.stringify(fields))>&sig=<HMAC-SHA256>
+GET /v1/og/<template>?d=<base64url(JSON.stringify(fields))>&k=<密钥编号>&sig=<HMAC-SHA256>
 ```
 
 签名覆盖的是 **`<template>` + `\n` + `d` 这一整串**,不是 `d` 本身——只签 `d` 的话,抓到任意一张卡的 URL 就能把路径换成别的模板照样出图(未知字段会被 zod 丢掉,所以 payload 通常仍然合法)。`\n` 不可能出现在 base64url 里,拼接无歧义。
 
 ```ts
 const d = Buffer.from(JSON.stringify(fields), 'utf8').toString('base64url');
-const sig = createHmac('sha256', SITE_SECRET).update(`${template}\n${d}`).digest('base64url');
-const url = `https://og.nextmoe.dev/v1/og/${template}?d=${d}&sig=${sig}`;
+const sig = createHmac('sha256', KEY).update(`${template}\n${d}`).digest('base64url');
+const url = `https://og.nextmoe.dev/v1/og/${template}?d=${d}&k=${KEY.split('.')[0]}&sig=${sig}`;
 ```
 
 `d` 逐字节参与缓存键,所以字段顺序变了就是另一条 URL、另一张图。**改签名格式会让所有已发出去的 URL 一起失效**,而这里没有失效协议(改数据 = 改 URL),所以格式在下游接入前定死。
@@ -130,7 +137,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 这个服务和截图服务不同,它**必须对公网开放**——URL 写在 `og:image` 里,Facebook / Twitter / Telegram 的爬虫要能 GET 到。挡住乱用的是 HMAC 签名,不是网络。
 
-Dokploy Environment 面板里要设的只有 `OG_SITE_KEYS`(留空则每个签名 GET 都 503),`REDIS_URL` 不设就走同网络的 `redis:6379`。GitHub 侧要一个 `DOKPLOY_WEBHOOK_OG` secret,没有就只推镜像不触发部署。
+Dokploy Environment 面板里要设 `OG_REGISTRY_CLIENT_ID` 与 `OG_REGISTRY_CLIENT_SECRET`(infra 管理台里那个带 `og:registry` 权限的客户端,只设一次),旧密钥留在 `OG_SITE_KEYS`;`REDIS_URL` 不设就走同网络的 `redis:6379`。GitHub 侧要一个 `DOKPLOY_WEBHOOK_OG` secret,没有就只推镜像不触发部署。
 
 镜像 694 MB、无浏览器,冷启动到 `/health` 就绪约 1 秒(28 MiB 字体在 build 阶段就烤进去了,启动不联网)。
 
@@ -140,7 +147,7 @@ Dokploy Environment 面板里要设的只有 `OG_SITE_KEYS`(留空则每个签�
 pnpm test
 ```
 
-`vitest`,88 条,不起渲染器也不联网:签名(伪造 / 篡改 / **跨模板重放**)、payload 编解码与缓存 key 稳定性、SSRF 判定(含 `::ffff:` 映射伪装与"多条 A 记录里有一条私有")、以及八个模板各自的 sample 能过 schema、尺寸、角标恰好一次、无渐变、**预取没成功就绝不吐 `<img>`**。
+`vitest`,104 条,不起渲染器也不连外网:签名(伪造 / 篡改 / **跨模板重放** / 换 `k`)、密钥名单(拉取 / 304 / 断连沿用 / 落盘恢复 / 新密钥)、渲染额度、路由、payload 编解码与缓存 key 稳定性、SSRF 判定(含 `::ffff:` 映射伪装与"多条 A 记录里有一条私有")、以及八个模板各自的 sample 能过 schema、尺寸、角标恰好一次、无渐变、**预取没成功就绝不吐 `<img>`**。
 
 ## 相关
 

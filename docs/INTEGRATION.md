@@ -1,27 +1,30 @@
 # 接入指南(下游站点读这一份)
 
-面向 **patch / letmoe / forum / infra 控制台** 四个站。读完这份就能把分享图接上,不需要再读源码。
+面向所有想用分享图的站点。**第一次接入请先看开发者平台的[接入步骤](https://developer.nextmoe.dev/docs/share-cards)**——怎么拿密钥、四种语言的签名示例都在那里;这一份是完整的字段表和行为细节。
 
 服务地址:`https://og.nextmoe.dev`
 接入前先确认它活着:
 
 ```bash
 curl -s https://og.nextmoe.dev/health
-# {"status":"ok","renderer":"ready","sites":4,...}
+# {"status":"ok","renderer":"ready","registry":{"status":"ok",...},...}
 ```
 
-`status` 不是 `ok` 就别接,先在群里说一声。
+`status` 不是 `ok` 就先等等,或者在仓库开个 issue。
 
 ---
 
 ## 0. 三十秒版本
 
-1. 找 infra 要你这个站的 `OG_SITE_KEY`(一串密钥,**只能待在服务端**)。
+1. 在[开发者平台](https://developer.nextmoe.dev/dashboard)的应用详情页生成分享图密钥,存成 `OG_SITE_KEY`(**只能待在服务端**)。
 2. 抄下面的 `buildOgUrl()`。
 3. 在页面的 `<head>` 里把它的返回值写进 `og:image`。
 
 ```html
-<meta property="og:image" content="https://og.nextmoe.dev/v1/og/work?d=eyJ0aXRsZ...&sig=Xq3..." />
+<meta
+  property="og:image"
+  content="https://og.nextmoe.dev/v1/og/work?d=eyJ0aXRsZ...&k=ogk_...&sig=Xq3..."
+/>
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -48,10 +51,12 @@ curl -s https://og.nextmoe.dev/health
 ## 2. URL 契约
 
 ```
-GET /v1/og/<template>?d=<base64url(JSON.stringify(fields))>&sig=<HMAC-SHA256>
+GET /v1/og/<template>?d=<base64url(JSON.stringify(fields))>&k=<密钥编号>&sig=<HMAC-SHA256>
 ```
 
-签名覆盖的是 **`<template>` + `\n` + `d` 这一整串**,不是 `d` 本身。
+签名覆盖的是 **`<template>` + `\n` + `d` 这一整串**,不是 `d` 本身。HMAC 的 key 是**整枚密钥** `ogk_xxx.yyy`,`k` 是它点号前的那部分。
+
+> 早先由 infra 手工发的密钥没有 `ogk_` 前缀,也不带 `k`,已发出的链接一直有效。**旧密钥千万不要加 `k`**:它没有点号,按下面的写法切出来的就是整串密钥,会被公开在链接里。先换成 `ogk_` 开头的新密钥,再加 `k`。
 
 ```ts
 import { createHmac } from 'node:crypto';
@@ -62,7 +67,7 @@ const OG_SECRET = process.env.OG_SITE_KEY!; // 服务端环境变量,不要进�
 export const buildOgUrl = (template: string, fields: Record<string, unknown>): string => {
   const d = Buffer.from(JSON.stringify(fields), 'utf8').toString('base64url');
   const sig = createHmac('sha256', OG_SECRET).update(`${template}\n${d}`).digest('base64url');
-  return `${OG_BASE}/v1/og/${template}?d=${d}&sig=${sig}`;
+  return `${OG_BASE}/v1/og/${template}?d=${d}&k=${OG_SECRET.split('.')[0]}&sig=${sig}`;
 };
 ```
 
@@ -79,11 +84,11 @@ const url = buildOgUrl('work', {
 });
 ```
 
-**这个格式是冻结的。** 已经写进各站 HTML 的 URL 没有失效协议,改签名格式会让它们一起变成 403。要动格式必须四个站一起协调。
+**这个格式是冻结的。** 已经写进各站 HTML 的 URL 没有失效协议,改签名格式会让它们一起变成 403。所以不会再动它。
 
 ### 密钥不能进浏览器
 
-签名只能在服务端算。Nuxt SSR 三站直接在 `server/` 或 `useAsyncData` 的服务端分支里调;**forum 是 Vue + Vite 的 SPA,浏览器里根本没有安全的地方放这把密钥**,而且爬虫也读不到 SPA 运行时塞的 `<meta>`——所以 forum 的 OG 标签必须由它的后端在返回 HTML 时吐出来,签名跟着一起在那儿算。如果 forum 侧没有这条链路,先在群里提,别把密钥搬进前端。
+签名只能在服务端算。SSR 站点直接在服务端代码里调。**纯前端 SPA 的浏览器里没有安全的地方放密钥**,爬虫也读不到运行时塞进去的 `<meta>`——这类站的 OG 标签必须由后端在返回 HTML 时吐出来,签名也在那儿算。
 
 ---
 
@@ -186,6 +191,7 @@ const url = buildOgUrl('work', {
 - **超长自己先截断。** 超过上限是 400,不是自动截。渲染层有 `line-clamp`,你给到上限内的完整文本就行。
 - **不要传模板没声明的字段。** 会被丢掉,但它进了 `d`,白白换出一条新 URL、多一次渲染。
 - **`undefined` / 空串直接删掉键**,别塞进 JSON。
+- **先去掉 emoji。** 字体里没有,会画成方块。
 
 ```ts
 const clean = <T extends object>(o: T) =>
@@ -222,7 +228,7 @@ const clean = <T extends object>(o: T) =>
 
 ## 6. 预热(会火的页面建议做)
 
-`RENDER_CONCURRENCY` 只有 4。新帖发布、新条目上线这种"一瞬间很多爬虫同时来"的场景,提前打一发 POST 把图渲好:
+同时只渲染 4 张。新帖发布、新条目上线这种"一瞬间很多爬虫同时来"的场景,提前打一发 POST 把图渲好:
 
 ```bash
 curl -X POST https://og.nextmoe.dev/v1/og/topic \
@@ -240,15 +246,17 @@ POST 用 Bearer(就是同一把 key),不需要签名。
 
 ## 7. 错误码
 
-| 状态 | body                                      | 含义与处理                                     |
-| ---- | ----------------------------------------- | ---------------------------------------------- |
-| 400  | `{"error":"invalid_params"}`              | `d` 不是合法 base64url / JSON,或超过 8000 字符 |
-| 400  | `{"error":"invalid_fields","detail":[…]}` | schema 不过,`detail` 是 zod 的 issue 列表      |
-| 403  | `{"error":"bad_signature"}`               | 签错了。九成是签了 `d` 而没带 `${template}\n`  |
-| 404  | `{"error":"unknown_template"}`            | 模板名拼错                                     |
-| 429  | `{"error":"busy"}` + `Retry-After: 2`     | 队列满。爬虫会重试,不用你处理                  |
-| 500  | `{"error":"render_failed"}`               | 渲染炸了。**请反馈**,带上那条 URL              |
-| 503  | `{"error":"service_unconfigured"}`        | 服务端没配 key。找 infra                       |
+| 状态 | body                                       | 含义与处理                                                           |
+| ---- | ------------------------------------------ | -------------------------------------------------------------------- |
+| 400  | `{"error":"invalid_params"}`               | `d` 不是合法 base64url / JSON,或超过 8000 字符                       |
+| 400  | `{"error":"invalid_fields","detail":[…]}`  | schema 不过,`detail` 是 zod 的 issue 列表                            |
+| 403  | `{"error":"unknown_key"}`                  | `k` 不存在、刚生成还没生效(等几秒)、已删除,或应用已停用              |
+| 403  | `{"error":"bad_signature"}`                | 签错了。九成是签了 `d` 而没带 `${template}\n`,或者没用整枚密钥当 key |
+| 404  | `{"error":"unknown_template"}`             | 模板名拼错                                                           |
+| 429  | `{"error":"busy"}` + `Retry-After: 2`      | 队列满。爬虫会重试,不用你处理                                        |
+| 429  | `{"error":"rate_limited"}` + `Retry-After` | 应用的渲染额度用完了(默认每分钟 60、每天 10,000 张),命中缓存的不计   |
+| 500  | `{"error":"render_failed"}`                | 渲染炸了。**请反馈**,带上那条 URL                                    |
+| 503  | `{"error":"service_unconfigured"}`         | 服务端没有任何可用的密钥名单,是我们的问题                            |
 
 自测时把 URL 直接 `curl -D -` 一下比在推特上试快得多。
 
@@ -263,13 +271,13 @@ POST 用 Bearer(就是同一把 key),不需要签名。
 - 现有模板不合适,**不要迁就它**。提一个新模板,或者把你那个模板改成你想要的样子。
 - 不存在"必须和别的站长一样"这条规矩。
 
-只有三条不能动:不许渐变背景;角标恒为 `NextMoe·未萌`;服务永远不碰数据库。
+只有三条不能动:不许渐变背景;角标是你生成密钥时填的站名;服务永远不碰数据库。
 
 ---
 
 ## 9. 请及时反馈
 
-**这个服务还很年轻,四个站是它的第一批真实用户。任何觉得可以更好的地方,都请立刻提出来,不要自己在下游绕过去。**
+**任何觉得可以更好的地方,都请直接提出来,不要自己在下游绕过去。**
 
 特别希望听到这些:
 
@@ -281,7 +289,7 @@ POST 用 Bearer(就是同一把 key),不需要签名。
 - 出现 429 / 500,或者哪张卡渲得特别慢。
 - 这份文档哪里没写清楚、照着做做不通。
 
-反馈渠道:`nextmoe-og` 仓库开 issue,或者直接在群里 @ 一下,带上**那条完整的签名 URL**(它自包含,拿到就能复现)。
+反馈渠道:在 [`nextmoe-og`](https://github.com/next-moe/nextmoe-og/issues) 仓库开 issue,带上**那条完整的签名 URL**(它自包含,拿到就能复现)。
 
 绕过去的做法——在下游自己截图、自己拼图、把服务当图床用——都会让这个服务停在"够用但不好用"的状态,请不要那么做。
 

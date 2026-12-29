@@ -8,9 +8,9 @@ import { decodePayload, encodePayload } from '../http/params';
 import { log } from '../log';
 import { type SiteEnv, bearerAuth } from '../middleware/auth';
 import { QueueFullError, renderService } from '../render/renderer';
-import { verify } from '../security/signature';
+import { RateLimitedError, renderLimiter } from '../security/render-limit';
+import { type Site, unconfigured, verify } from '../security/signature';
 import { getTemplate } from '../templates';
-import { brandFor } from '../templates/layout';
 
 export const ogRoutes = new Hono<SiteEnv>();
 
@@ -41,7 +41,7 @@ const sendImage = (
 
 const produce = async (
   c: Context<SiteEnv>,
-  site: string,
+  site: Site,
   templateName: string,
   payload: string,
   fields: unknown,
@@ -53,7 +53,7 @@ const produce = async (
   if (!parsed.success) return c.json({ error: 'invalid_fields', detail: parsed.error.issues }, 400);
 
   const ext = config.RENDER_FORMAT;
-  const key = cacheKey(site, templateName, payload, ext);
+  const key = cacheKey(site.cacheId, templateName, payload, ext);
   const contentType = ext === 'webp' ? 'image/webp' : 'image/png';
 
   const hit = await cache.get(key, ext).catch(() => null);
@@ -63,7 +63,8 @@ const produce = async (
     const result = await singleFlight(key, async () => {
       const again = await cache.get(key, ext).catch(() => null);
       if (again) return { body: again, degraded: false };
-      const drawn = await renderService.draw(template, parsed.data as never, brandFor(site));
+      renderLimiter.take(site);
+      const drawn = await renderService.draw(template, parsed.data as never, site.brand);
       if (!drawn.degraded)
         await cache
           .set(key, drawn.format, drawn.body)
@@ -74,21 +75,24 @@ const produce = async (
     return sendImage(c, result.body, contentType, key, 'MISS', policy);
   } catch (e) {
     if (e instanceof QueueFullError) return c.json({ error: 'busy' }, 429, { 'Retry-After': '2' });
+    if (e instanceof RateLimitedError)
+      return c.json({ error: 'rate_limited' }, 429, { 'Retry-After': String(e.retryAfterSeconds) });
     log.error({ err: (e as Error).message, template: templateName }, 'render failed');
     return c.json({ error: 'render_failed' }, 500);
   }
 };
 
 ogRoutes.get('/:template', async (c) => {
-  if (config.siteKeys.size === 0) return c.json({ error: 'service_unconfigured' }, 503);
+  if (unconfigured()) return c.json({ error: 'service_unconfigured' }, 503);
   const template = c.req.param('template');
   const d = c.req.query('d') ?? '';
   const sig = c.req.query('sig') ?? '';
   const decoded = decodePayload(d);
   if (!decoded) return c.json({ error: 'invalid_params' }, 400);
-  const site = sig ? verify(template, d, sig) : null;
-  if (!site) return c.json({ error: 'bad_signature' }, 403);
-  return produce(c, site, template, decoded.canonical, decoded.fields);
+  const verdict = await verify(template, d, sig, c.req.query('k'));
+  if ('error' in verdict) return c.json({ error: verdict.error }, 403);
+  c.set('site', verdict.site);
+  return produce(c, verdict.site, template, decoded.canonical, decoded.fields);
 });
 
 /**
@@ -96,12 +100,13 @@ ogRoutes.get('/:template', async (c) => {
  * the signed GET will ask for; a bare fields object re-encodes and may key differently.
  */
 ogRoutes.post('/:template', bearerAuth, async (c) => {
+  const site = c.get('site')!;
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   if (body === null || typeof body !== 'object') return c.json({ error: 'invalid_params' }, 400);
   if (typeof body.d === 'string') {
     const decoded = decodePayload(body.d);
     if (!decoded) return c.json({ error: 'invalid_params' }, 400);
-    return produce(c, c.get('site'), c.req.param('template'), decoded.canonical, decoded.fields);
+    return produce(c, site, c.req.param('template'), decoded.canonical, decoded.fields);
   }
-  return produce(c, c.get('site'), c.req.param('template'), encodePayload(body), body);
+  return produce(c, site, c.req.param('template'), encodePayload(body), body);
 });

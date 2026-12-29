@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { inflightCount } from '../cache/single-flight';
 import { cache } from '../cache/store';
 import { config } from '../config';
+import { registry } from '../registry';
 import { renderService } from '../render/renderer';
 import { templateNames } from '../templates';
 
@@ -13,7 +14,7 @@ export const healthRoutes = new Hono();
  */
 healthRoutes.get('/', async (c) => {
   const redis = await cache.ping();
-  const sites = config.siteKeys.size;
+  const sites = config.siteKeys.size + registry.size;
   const ok = renderService.ready && sites > 0;
   return c.json(
     {
@@ -21,6 +22,7 @@ healthRoutes.get('/', async (c) => {
       renderer: renderService.ready ? 'ready' : 'booting',
       fontBytes: renderService.loadedFontBytes,
       sites,
+      registry: registry.status(),
       redis,
       queue: renderService.queueDepth,
       inflight: inflightCount(),

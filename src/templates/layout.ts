@@ -8,10 +8,10 @@ export const OG_BRAND = 'NextMoe·未萌';
 
 /**
  * A card is signed by one site and carries that site's own name, so a forum topic does not go
- * out branded as the patch site. Keyed by the site id in OG_SITE_KEYS; anything unlisted keeps
- * the ecosystem name. Because the wordmark now varies per site, the site is part of the cache
- * key — without it two sites signing the same payload share one entry and the second is served
- * the first one's brand.
+ * out branded as the patch site. Registry keys bring their own brand; this table only covers
+ * the ids in OG_SITE_KEYS, and anything unlisted keeps the ecosystem name. Because the wordmark
+ * varies per site, the site is part of the cache key — without it two sites signing the same
+ * payload share one entry and the second is served the first one's brand.
  */
 const SITE_BRANDS: Record<string, string> = {
   forum: '鲲 Galgame 论坛',

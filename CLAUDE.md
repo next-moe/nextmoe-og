@@ -3,8 +3,8 @@
 ## 铁律 (Iron Rules — non-negotiable; these override every other guideline in this file)
 
 1. **No gradient backgrounds anywhere** — not in cards, not in a future preview page (`linear-gradient()`, `radial-gradient()`, `conic-gradient()`, etc.). Solid colors from the `palette` in `src/templates/layout.ts` only. **One sanctioned exception, owner-approved 2026-09-02: `src/templates/site.ts`**, whose ground is a linear gradient plus one radial glow behind the mascot. It is annotated in-code and pinned by a test that asserts `site` is the _only_ template matching `/gradient\(/`; a `rg gradient src/templates/` sweep returns that file and nothing else. Do not delete it in a no-gradient sweep.
-2. **The corner wordmark is the signing site's own name**, resolved from the site id in `OG_SITE_KEYS` through `brandFor()` in `src/templates/layout.ts`; anything unlisted falls back to the ecosystem default `OG_BRAND`, which is exactly `NextMoe·未萌`. Casing is `NextMoe` — capital N, capital M, lowercase everything else, the `t` included. Never `nextmoe`, `Nextmoe`, `NexMoe` or `NextMoe · 未萌` (no spaces, U+00B7 middle dot). It appears once per card, small, in the meta bar — never enlarged into the subject of the card. Because the wordmark varies per site, **the site is part of the cache key**; drop it and whoever renders an identical payload second is served the first site's brand. **One sanctioned exception, owner-approved 2026-09-02: `src/templates/site.ts` carries no wordmark at all** — a site card's subject _is_ the site name, printed at 92px in the middle of it, so the corner mark printed the same words twice on one image.
-3. **This service never touches a database.** It is a pure function `{ template, fields, images } -> image bytes`. All data comes from the caller; correctness of that data is the caller's problem. No cross-repo data fetching, no callbacks to sites, no second data-aggregation layer.
+2. **The corner wordmark is the signing site's own name.** A key from the registry brings the name its owner registered with it (owner-approved 2026-12-29); a key from `OG_SITE_KEYS` goes through `brandFor()` in `src/templates/layout.ts`, where anything unlisted falls back to the ecosystem default `OG_BRAND`, which is exactly `NextMoe·未萌`. Never read a wordmark from the signed payload: infra refuses reserved names when a key is minted, and a payload field would go around that. Casing is `NextMoe` — capital N, capital M, lowercase everything else, the `t` included. Never `nextmoe`, `Nextmoe`, `NexMoe` or `NextMoe · 未萌` (no spaces, U+00B7 middle dot). It appears once per card, small, in the meta bar — never enlarged into the subject of the card. Because the wordmark varies per site, **the site is part of the cache key**; drop it and whoever renders an identical payload second is served the first site's brand. **One sanctioned exception, owner-approved 2026-09-02: `src/templates/site.ts` carries no wordmark at all** — a site card's subject _is_ the site name, printed at 92px in the middle of it, so the corner mark printed the same words twice on one image.
+3. **This service never touches a database.** It is a pure function `{ template, fields, images } -> image bytes`. All data comes from the caller; correctness of that data is the caller's problem. No cross-repo data fetching, no callbacks to sites, no second data-aggregation layer. The one thing it pulls is the list of signing keys (`src/registry/`, from infra over HTTP): that decides who may ask, never what a card says.
 
 ## Core Engineering Principles
 
@@ -27,7 +27,8 @@ Practically:
 - When a site wants a different look, add or extend a template for it. Do not bend every site into one central design, and do not reject a template because it deviates from an existing one.
 - Keep site-specific assumptions out of `src/render/`, `src/cache/`, `src/security/` — those layers must stay template-agnostic. Site flavor lives only under `src/templates/`.
 - What is _not_ downstream-customizable: the three iron rules above, the 1200×630 default size, and `escapeHtml` on every interpolated field.
-- Consumer scope is the four sites in README (patch, letmoe, kungal forum, infra console) — do not add others and do not pre-provision for others.
+- Any site may use the service (owner ruling 2026-12-29, replacing the original four-site scope). Site owners mint their own keys on the developer platform; adding one never touches this repo or its deployment, so do not add per-site code or configuration here.
+- `OG_SITE_KEYS` is legacy: it keeps already published URLs valid. Do not add sites to it.
 
 ## takumi traps (each of these already cost a debugging session)
 
@@ -39,10 +40,11 @@ Practically:
 
 ## Layout of the code
 
-- `src/server.ts` boot; `src/routes/` HTTP faces; `src/security/signature.ts` HMAC for signed GET; `src/cache/` disk + optional Redis + single-flight; `src/render/` engine, fonts, image pre-fetch; `src/templates/` the cards.
+- `src/server.ts` boot; `src/routes/` HTTP faces; `src/security/` HMAC for signed GET, per-site render limits, SSRF checks; `src/registry/` the key list pulled from infra; `src/cache/` disk + optional Redis + single-flight; `src/render/` engine, fonts, image pre-fetch; `src/templates/` the cards.
 - A new template = one file in `src/templates/` exporting a `Template<F>` (see `types.ts`), registered in `src/templates/index.ts`. Reuse `layout.ts` skeletons and helpers before inventing new ones.
 - Signed URLs are immutable by construction (cache key = hash of template + payload); there is no invalidation protocol. Never add one — changed data means a changed URL.
-- The HMAC covers `` `${template}\n${d}` ``, not `d` alone — signing only the payload let any card URL be replayed against every other template. Changing the signed message invalidates every URL already embedded in downstream HTML, so treat the format as frozen.
+- The HMAC covers `` `${template}\n${d}` ``, not `d` alone — signing only the payload let any card URL be replayed against every other template. Changing the signed message invalidates every URL already embedded in downstream HTML, so treat the format as frozen. The `k` parameter names the registry key and is deliberately outside the signature: a different `k` means a different secret, so it cannot be swapped.
+- Requests read the key registry from memory only. When infra is down the last list stays in force, also across restarts (`registry.json` next to the cache). Never make a request wait for infra when its key is already known, and never fail boot because infra is unreachable.
 
 ## Comments
 
